@@ -2254,6 +2254,8 @@
         isCustom: false,
         enabledGear: ['bodyweight', 'bands', 'trx', 'bench', 'dumbbells', 'bike'],
         maxDbLb: 50,
+        noJumping: true,
+        constraintNote: '~7 ft ceiling — no jumping',
         warmup: '5 min easy spin on stationary bike (85–95 RPM), then TRX thoracic rotations & ankle rocks.'
       },
       travel: {
@@ -2281,6 +2283,9 @@
       }
       return label;
     });
+    if (loc.noJumping) {
+      list.push(loc.constraintNote ? `⚠ ${loc.constraintNote}` : '⚠ Low ceiling (no jumping)');
+    }
     return list.length ? list : ['Bodyweight'];
   }
 
@@ -2303,7 +2308,12 @@
     return [...new Set(req)];
   }
 
+  function isJumpingExercise(ex) {
+    return /\bjump\b|\bhop\b|\bbox jump\b/i.test(`${ex.name || ''} ${ex.id || ''}`);
+  }
+
   function exerciseFitsLocation(ex, loc) {
+    if (loc.noJumping && isJumpingExercise(ex)) return false;
     const enabled = new Set(loc.enabledGear || []);
     const req = getRequiredGearForExercise(ex);
     return req.every(g => enabled.has(g));
@@ -2576,6 +2586,10 @@
         }
       });
       if (!Array.isArray(merged.customExercises)) merged.customExercises = [];
+      if (merged.locations.home && merged.locations.home.noJumping === undefined) {
+        merged.locations.home.noJumping = true;
+        if (!merged.locations.home.constraintNote) merged.locations.home.constraintNote = '~7 ft ceiling — no jumping';
+      }
       if (!merged.locations[merged.location]) {
         merged.location = Object.keys(merged.locations)[0];
       }
@@ -3770,6 +3784,20 @@
           <button type="button" class="cap-preset-btn ${!loc.maxDbLb ? 'active' : ''}" data-db-preset="null">Uncapped</button>
         </div>
       </div>
+
+      <div class="db-cap-box" style="margin-top:8px;">
+        <div>
+          <div style="font-size:13px; font-weight:800; color:var(--text);">Space / Ceiling Constraint</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">Hides jumping and hop exercises (e.g., squat jumps, box jumps, skater hops) for this location.</div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <label class="gear-check-card ${loc.noJumping ? 'checked' : ''}" style="padding:6px 10px;">
+            <input type="checkbox" id="editNoJumpingChk" ${loc.noJumping ? 'checked' : ''} />
+            <span>No jumping</span>
+          </label>
+          <input type="text" class="text-input" id="editConstraintNoteInput" value="${(loc.constraintNote || '').replace(/"/g, '&quot;')}" placeholder="e.g., ~7 ft ceiling" style="width:170px; height:36px; font-size:12.5px;" />
+        </div>
+      </div>
     `;
     renderGearLibrary();
     renderCustomExercisesList();
@@ -4149,6 +4177,25 @@
       renderGearSetup();
       renderWorkout();
       showToast(`Updated ${loc.label} gear — workout adapted`);
+      return;
+    }
+    if (e.target.id === 'editNoJumpingChk') {
+      const loc = state.locations[editingGearLocId];
+      if (!loc) return;
+      loc.noJumping = e.target.checked;
+      if (loc.noJumping && !loc.constraintNote) loc.constraintNote = 'Low ceiling — no jumping';
+      saveState();
+      renderGearSetup();
+      renderWorkout();
+      showToast(loc.noJumping ? `${loc.label}: jumping exercises hidden` : `${loc.label}: jumping exercises allowed`);
+      return;
+    }
+    if (e.target.id === 'editConstraintNoteInput') {
+      const loc = state.locations[editingGearLocId];
+      if (!loc) return;
+      loc.constraintNote = e.target.value.trim();
+      saveState();
+      renderWorkout();
       return;
     }
     if (e.target.id === 'editMaxDbInput') {
